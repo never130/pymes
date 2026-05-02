@@ -1,0 +1,107 @@
+services:
+  db:
+    image: postgres:16
+    container_name: buscador-pymes-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: buscador_pymes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d buscador_pymes"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: buscador-pymes-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      LOG_LEVEL: info
+      APP_NAME: buscador-de-pymes
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/buscador_pymes?schema=public
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      GOOGLE_PLACES_DEFAULT_RADIUS_METERS: 2500
+      GOOGLE_PLACES_MAX_PAGES: 3
+      SEARCH_PROVIDER: google
+      SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+      SEARCH_ENGINE_ID: ${SEARCH_ENGINE_ID:-}
+      CRAWLER_TIMEOUT_MS: 20000
+      CRAWLER_MAX_REDIRECTS: 5
+      CRAWLER_CONCURRENCY: 4
+      CRAWLER_USER_AGENT: BuscadorPymesBot/1.0
+      QUEUE_PROVIDER: database
+      REDIS_URL: redis://localhost:6379
+      DISCOVERY_BATCH_SIZE: 50
+      ENRICHMENT_BATCH_SIZE: 25
+      RESCORE_BATCH_SIZE: 100
+      WORKER_POLL_INTERVAL_MS: 3000
+      WORKER_STALE_JOB_THRESHOLD_MS: 300000
+      WORKER_RETRY_BACKOFF_MS: 15000
+      DEFAULT_CITY: Rio Grande
+      DEFAULT_PROVINCE: Tierra del Fuego
+      DEFAULT_COUNTRY: Argentina
+      ADMIN_APP_URL: http://localhost:3001
+      API_BASE_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    command: >
+      sh -c "npm run prisma:generate &&
+      npx prisma migrate deploy &&
+      npx tsx src/server.ts"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: buscador-pymes-worker
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      LOG_LEVEL: info
+      APP_NAME: buscador-de-pymes
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/buscador_pymes?schema=public
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      GOOGLE_PLACES_DEFAULT_RADIUS_METERS: 2500
+      GOOGLE_PLACES_MAX_PAGES: 3
+      SEARCH_PROVIDER: google
+      SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+      SEARCH_ENGINE_ID: ${SEARCH_ENGINE_ID:-}
+      CRAWLER_TIMEOUT_MS: 20000
+      CRAWLER_MAX_REDIRECTS: 5
+      CRAWLER_CONCURRENCY: 4
+      CRAWLER_USER_AGENT: BuscadorPymesBot/1.0
+      QUEUE_PROVIDER: database
+      REDIS_URL: redis://localhost:6379
+      DISCOVERY_BATCH_SIZE: 50
+      ENRICHMENT_BATCH_SIZE: 25
+      RESCORE_BATCH_SIZE: 100
+      WORKER_POLL_INTERVAL_MS: 3000
+      WORKER_STALE_JOB_THRESHOLD_MS: 300000
+      WORKER_RETRY_BACKOFF_MS: 15000
+      DEFAULT_CITY: Rio Grande
+      DEFAULT_PROVINCE: Tierra del Fuego
+      DEFAULT_COUNTRY: Argentina
+      ADMIN_APP_URL: http://localhost:3001
+      API_BASE_URL: http://api:3000
+    command: >
+      sh -c "npm run prisma:generate &&
+      npx prisma migrate deploy &&
+      npx tsx scripts/run-worker.ts"
+
+volumes:
+  postgres_data:

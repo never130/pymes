@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SourceType {
+  google_places
+  website
+  search_engine
+  directory
+  manual
+}
+
+enum SocialPlatform {
+  instagram
+  facebook
+  whatsapp
+  tiktok
+  linkedin
+  youtube
+  other
+}
+
+enum JobStatus {
+  pending
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+  merged
+}
+
+model Business {
+  id               String          @id @default(uuid())
+  name             String
+  normalizedName   String
+  category         String?
+  description      String?
+  address          String?
+  city             String          @default("Rio Grande")
+  province         String?         @default("Tierra del Fuego")
+  country          String?         @default("Argentina")
+  lat              Decimal?
+  lng              Decimal?
+  website          String?
+  googlePlaceId    String?         @unique
+  googleMapsUrl    String?
+  status           String          @default("active")
+  confidenceScore  Decimal         @default(0)
+  popularityScore  Decimal         @default(0)
+  lastSeenAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  socialProfiles   SocialProfile[]
+  phones           Phone[]
+  sources          Source[]
+  metrics          BusinessMetric?
+  reviewItems      ReviewQueue[]
+
+  @@index([normalizedName])
+  @@index([category])
+  @@index([city])
+}
+
+model SocialProfile {
+  id              String         @id @default(uuid())
+  businessId      String
+  platform        SocialPlatform
+  url             String
+  username        String?
+  isOfficial      Boolean        @default(false)
+  confidenceScore Decimal        @default(0)
+  sourceType      SourceType
+  sourceUrl       String?
+  lastCheckedAt   DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  business        Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([platform, url])
+  @@index([businessId])
+}
+
+model Phone {
+  id              String    @id @default(uuid())
+  businessId      String
+  phoneRaw        String
+  phoneNormalized String?
+  isWhatsapp      Boolean   @default(false)
+  confidenceScore Decimal   @default(0)
+  sourceType      SourceType
+  sourceUrl       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([phoneNormalized])
+}
+
+model Source {
+  id         String     @id @default(uuid())
+  businessId String?
+  sourceType SourceType
+  externalId String?
+  sourceUrl  String?
+  rawPayload Json?
+  capturedAt DateTime   @default(now())
+  business   Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([sourceType, externalId])
+}
+
+model BusinessMetric {
+  id                            String    @id @default(uuid())
+  businessId                    String    @unique
+  googleRating                  Decimal?
+  googleReviewsCount            Int       @default(0)
+  hasWebsite                    Boolean   @default(false)
+  hasInstagram                  Boolean   @default(false)
+  hasFacebook                   Boolean   @default(false)
+  hasWhatsapp                   Boolean   @default(false)
+  estimatedSocialPresenceScore  Decimal   @default(0)
+  popularityScore               Decimal   @default(0)
+  updatedAt                     DateTime  @updatedAt
+  business                      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model ReviewQueue {
+  id         String       @id @default(uuid())
+  businessId String
+  issueType  String
+  details    Json?
+  status     ReviewStatus @default(pending)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([status])
+}
+
+model CrawlJob {
+  id          String    @id @default(uuid())
+  jobType     String
+  status      JobStatus @default(pending)
+  payload     Json?
+  result      Json?
+  error       String?
+  attemptCount Int      @default(0)
+  maxAttempts  Int      @default(3)
+  availableAt  DateTime @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([jobType, status])
+  @@index([status, availableAt])
+}
